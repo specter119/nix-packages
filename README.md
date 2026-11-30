@@ -23,6 +23,91 @@ Experimental migration from `amr` (not yet verified end-to-end):
   licensed solver runs, Mentat GUI, `comp_damask` execution. See
   `packages/msc-marc/default.nix` and `packages/oneapi-2024-work/README.md`.
 
+- `ansys2026r1`: Ansys 2026 R1 (26.1) from the 13-disc Linux media, installed
+  by Ansys' own `INSTALL -silent` inside an FHS root. The media is 13 ISO
+  images (~98 GiB) that must be added to the store first, because they are not
+  redistributable:
+
+  ```sh
+  for i in $(seq 1 13); do
+    nix-store --add-fixed sha256 /path/to/ANSYS2026R1_LINX64_DISK$i.iso
+  done
+  ```
+
+  Pass the real files, not symlinks. `nix-store --gc` collects them again:
+  they are fixed-output paths with no root of their own, so re-add them after a
+  collection.
+
+  The default selection is Fluent, Mechanical APDL, ICEM CFD and the Parasolid
+  import kernel. Narrow or widen it with the installer's own `cmdswitch` names,
+  for example `.override { products = [ "fluent" "cfx" ]; }`, or use `"all"`
+  for the complete ~170 GiB tree. `knownProducts` in
+  `packages/ansys/default.nix` lists all 58 names the 2026 R1 manifests define,
+  and an unknown name fails at evaluation time rather than mid-install.
+  `includeHelp = false` drops the bundled documentation.
+
+  The build does not trust `manifest/linx64/*.xml` to describe a product's
+  dependencies: it lists 41 archives for Mechanical APDL where the installer
+  actually unpacks 93. Instead it runs the installer once against the media
+  skeleton without any payload, reads the archive list the installer logs, and
+  stages exactly those archives from the right disc. Only the required media
+  ever reaches the build directory.
+
+  Verified: `nix build .#ansys2026r1` and `.shell`, `ansys2026r1 mapdl -v`
+  reporting 2026 R1 / Build 26.1, `ansys2026r1 list`, `fluent 3ddp -g` starting
+  the solver up to the licensing check, and GUI startup (below). The runtime
+  shell also carries a C toolchain for Fluent's compiled UDFs (`gcc 16.2.0`
+  builds and runs a test program). Not verified: licensed solver runs, MAPDL's
+  on-screen GUI window (blocked before window creation by the licence check),
+  and products outside the default selection.
+
+  `ansys2026r1 list` reports which entry points this build contains.
+  Desktop entries are generated for whichever products are actually installed
+  (`share/applications/ansys2026r1-*.desktop`, with icons under
+  `share/icons/hicolor/*/apps/`), so a narrower `products` selection
+  simply yields fewer entries.
+
+  GUI startup was verified by launching each product in an Xvfb server with a
+  real renderer and confirming a top-level window via `xwininfo -root -tree`:
+
+  | command | result |
+  |---|---|
+  | `fluent` | "Fluent Launcher 2026 R1", 853x530 |
+  | `runwb2` | "Ansys Workbench Products", 800x480 |
+  | `cfdpost` | "Ansys CFD-Post", 924x393 |
+  | `icemcfd` | "ICEM CFD 2026 R1" splash + "ICEM CFD Model", 1088x680 |
+  | `ensight` | "EnSight 2026 R1 :: (no data currently loaded)", 954x680 |
+
+  `mapdl -g` reaches the GUI but exits at the licensing check; its whole Motif
+  and OpenGL stack (`libXm.so.4`, `libXp.so.6`, `libGL.so.1`, `libXt.so.6`)
+  resolves inside the FHS root and the log carries no graphics error, so
+  Mechanical APDL's GUI is expected to work once a licence is reachable. It has
+  not been seen on screen for that reason. `turbogrid` and `ansysedt` are not
+  part of the default selection, so they are reported as missing rather than
+  tested.
+
+  Two environment details are what make the GUIs start at all, and both are
+  handled by the launcher: Ansys ships only the `xcb` Qt platform plugin (a
+  host `QT_QPA_PLATFORM=wayland` otherwise aborts every Qt product), and its Qt
+  plugins live under `tp/qt/<ver>/linx64/bin/archdatadir/plugins`, outside the
+  layout Qt searches, so `QT_QPA_PLATFORM_PLUGIN_PATH` has to point there. The
+  runtime root also provides `/bin/csh` (several products ship `#!/bin/csh`
+  helpers) and `libudev.so.0`, which the launchers need without help from
+  `LD_LIBRARY_PATH` because they rebuild that variable themselves.
+
+  One glibc compatibility knob is set for the same reason: Ansys' MainWin COM
+  runtime (`commonfiles/MainWin/linx64/mw/.../libkernel32.so`) carries an
+  executable-stack flag, and glibc 2.41+ refuses to `dlopen` such an object.
+  The runtime therefore exports `GLIBC_TUNABLES=glibc.rtld.execstack=2` (only
+  when the user has not set it).  Without it, Fluent Meshing's CAD/STEP import
+  dies with `AnsCoInitialize() failed` and Workbench's COM components fail the
+  same way.  Verified both directions: the field mesher reaches
+  `creating FMComponent instance` with the tunable set, and reproduces the
+  failure as soon as it is unset.
+
+  Licensing is left entirely to the runtime environment
+  (`ANSYSLMD_LICENSE_FILE`, `ANSYSLI_SERVERS`, `ANSYSLIC_DIR`); no licence
+  file is shipped or written. See `packages/ansys/default.nix`.
 
 - `comsol`: COMSOL Multiphysics 6.4.0.293 for Linux, unpacked from the
   installation DVD image and run in an FHS environment. The image is not
@@ -85,6 +170,7 @@ for non-NixOS hosts.
 ## Build
 
 ```sh
+nix build .#ansys2026r1
 nix build .#comsol
 nix build .#damask
 nix build .#fastfetch

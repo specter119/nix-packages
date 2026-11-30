@@ -82,6 +82,11 @@
       abaqus2024 = pkgs.callPackage ./packages/abaqus { version = "2024"; };
       materials-studio = pkgs.callPackage ./packages/materials-studio { };
       msc-marc = pkgs.callPackage ./packages/msc-marc { };
+      # Defaults to Fluent + Mechanical APDL + ICEM CFD + the Parasolid import
+      # kernel. Other selections go through `.override { products = [ ... ]; }`
+      # using the installer's own cmdswitch names; "all" installs the complete
+      # ~170 GiB tree.
+      ansys2026r1 = pkgs.callPackage ./packages/ansys { };
       # The overlay enables ONNX engines, so pkgs.voxtype already is the ONNX
       # build; no variant here differs in engine. ALSA searches ALSA_PLUGIN_DIR
       # only, and nothing sets it outside NixOS, so a host whose microphone is
@@ -103,7 +108,7 @@
       # Expose package build outputs only; host and user installation are out of scope.
       packages.${system} = {
         inherit damask fastfetch llama-cpp magpie lody-desktop maka pokebonk comsol voxtype-pulse
-          abaqus6145 abaqus2022 abaqus2024 materials-studio msc-marc;
+          abaqus6145 abaqus2022 abaqus2024 materials-studio msc-marc ansys2026r1;
       };
     };
 }
