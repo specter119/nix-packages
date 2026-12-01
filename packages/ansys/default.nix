@@ -11,6 +11,7 @@
   udev,
   tcsh,
   glib,
+  xprop,
   products ? [ "fluent" "mechapdl" "icemcfd" "parasolid" ],
   includeHelp ? true,
 }:
@@ -631,6 +632,59 @@ let
     if [ -n "''${DISPLAY:-}" ]; then
       export QT_QPA_PLATFORM=xcb
     fi
+
+    # --- HiDPI on a scaled Wayland output --------------------------------
+    # wlroots-lily's XWayland runs at the panel's *native* resolution: on a
+    # `scale 2` output `xdpyinfo` reports 3840x2160 while the compositor lays
+    # the same surface out as 1920x1080.  Nothing upscales the X11 clients, so
+    # every Ansys window drew at 1x and the compositor then downsampled it by
+    # two -- half-sized text, soft edges.
+    #
+    # The X server publishes the factor it was started with in the
+    # `_XWAYLAND_GLOBAL_OUTPUT_SCALE` root property (the same one sway's
+    # `30-xwayland.conf` sets), so read it instead of guessing from DPI.  A
+    # plain 1x Xorg session has no such property and is left untouched.
+    #
+    # `xprop` is called through its store path: the runtime shell is an FHS
+    # root whose `PATH` is the host's, so relying on a host `xprop` would make
+    # the scaling silently depend on what happens to be installed outside.
+    ansys_x_scale=""
+    if [ -n "''${DISPLAY:-}" ]; then
+      ansys_x_scale=$(
+        ${xprop}/bin/xprop -root _XWAYLAND_GLOBAL_OUTPUT_SCALE 2>/dev/null |
+          sed -n 's/.*=[[:space:]]*//p' | tr -cd '0-9.'
+      )
+    fi
+    case "$ansys_x_scale" in
+      "" | 0 | 0.0 | 1 | 1.0) ;;
+      *)
+        # Qt (Workbench's embedded toolkit, Fluent, CFD-Post, ...): raise the
+        # device pixel ratio *and* pin the logical DPI to 96.
+        #
+        # `QT_AUTO_SCREEN_SCALE_FACTOR=1` alone would work here, but only
+        # because the session happens to set `Xft.dpi: 192`; pairing a scale
+        # factor with that DPI is what scales the fonts twice.  Measured with
+        # the bundled Qt 5.15.19 against the live :0, at Xft.dpi 192:
+        #   QT_SCALE_FACTOR=2                -> font height 58 px (double)
+        #   QT_SCALE_FACTOR=2 QT_FONT_DPI=96 -> font height 30 px (correct),
+        #   dpr 2, logical geometry 1920x1080.
+        #
+        # Every value is a `:-` default so a per-invocation override (or a
+        # session that wants a different font DPI) still wins, matching the
+        # `GLIBC_TUNABLES`/`AWP_ROOT261` style used elsewhere in this file.
+        export QT_SCALE_FACTOR="''${QT_SCALE_FACTOR:-$ansys_x_scale}"
+        export QT_FONT_DPI="''${QT_FONT_DPI:-96}"
+        # MainWin (DesignModeler, Mechanical APDL, the dialogs Workbench hands
+        # it) has no window scaling of its own, but multiplies the font heights
+        # it looks up by `MWFONT_SCALE_FACTOR` and its dialog unit metrics by
+        # `MWDLG_FACTOR_X`/`MWDLG_FACTOR_Y`; all three are doubles defaulting
+        # to 1 (`MwFontInit`, `MwAdjustCharDimensions` in libgdiuser32.so).
+        export MWFONT_SCALE_FACTOR="''${MWFONT_SCALE_FACTOR:-$ansys_x_scale}"
+        export MWDLG_FACTOR_X="''${MWDLG_FACTOR_X:-$ansys_x_scale}"
+        export MWDLG_FACTOR_Y="''${MWDLG_FACTOR_Y:-$ansys_x_scale}"
+        ;;
+    esac
+
     # The runtime shell's /etc/profile already puts `libudev.so.0` on
     # LD_LIBRARY_PATH, so only two things are left: hand the script to the
     # interpreter its shebang names when that interpreter lives at a path the
