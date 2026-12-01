@@ -4,11 +4,13 @@
   requireFile,
   buildFHSEnv,
   writeShellScript,
+  writeShellScriptBin,
   symlinkJoin,
   python3,
   libarchive,
   udev,
   tcsh,
+  glib,
   products ? [ "fluent" "mechapdl" "icemcfd" "parasolid" ],
   includeHelp ? true,
 }:
@@ -140,6 +142,35 @@ let
     fi
   '') requiredLandmarks;
 
+  # Workbench's "Open web app" and HPS project links go through
+  # `Ansys.Utilities.FileSystem::launchBrowserOnLinux`.  Its IL is a chain of
+  # three attempts:
+  #
+  #   1. Process.Start(new ProcessStartInfo(url) {            // url as program
+  #        EnvironmentVariables["LD_LIBRARY_PATH"] = "" })
+  #   2. Process.Start(new ProcessStartInfo("xdg-open") {     // UseShellExecute
+  #        UseShellExecute = false,                          // = false, so the
+  #        Arguments = "\"" + url + "\"" })                  // env var is legal
+  #   3. Process.Start(new ProcessStartInfo("firefox") { ... })
+  #
+  # Branch 1 is the one that throws the reported InvalidOperationException: it
+  # touches `EnvironmentVariables` while `UseShellExecute` still has its default
+  # of `true`, which Mono refuses outright.  The exception is caught and the
+  # chain moves on, so branches 2 and 3 are the actual fallbacks -- and both
+  # need `xdg-open`/`firefox` on `PATH` *inside* the FHS root.  `buildFHSEnv`
+  # does not provide them: it keeps the host's PATH (which has no
+  # `xdg-open`/`firefox` here) and the rootfs ships no `/usr/bin/xdg-open`.
+  #
+  # Supplying `xdg-open` is therefore the whole fix.  Hand the URL to the host's
+  # default application through the desktop portal, the same way the COMSOL
+  # package does: the FHS root has no browsers or `.desktop` files of its own,
+  # and Ansys' launchers prepend their own library directories, which must not
+  # leak into anything `gio` starts.
+  xdgOpenPortal = writeShellScriptBin "xdg-open" ''
+    unset LD_PRELOAD LD_LIBRARY_PATH
+    GIO_USE_PORTALS=1 exec ${lib.getExe' glib "gio"} open "$@"
+  '';
+
   # Two separate FHS roots, deliberately:
   #
   #   installerEnv  runs `INSTALL` during the build and is a *build input* of
@@ -248,6 +279,11 @@ let
       # LD_LIBRARY_PATH: the Ansys launchers rebuild that variable from scratch,
       # which is what made the Workbench GUI abort at startup.
       udevCompat
+      # Workbench's HPS "open web app" link runs `xdg-open` from inside the FHS
+      # root (see `xdgOpenPortal` above); without it the launcher's whole
+      # browser chain fails and the user sees the "[XWayland] Ansys Workbench"
+      # popup instead of a browser tab.
+      xdgOpenPortal
     ];
     # Every entry point -- the dispatcher, `ansys2026r1 shell`, and
     # `nix run .#ansys2026r1.shell` -- sources /etc/profile, so putting the
