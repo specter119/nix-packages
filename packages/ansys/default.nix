@@ -273,6 +273,20 @@ let
       # hardware acceleration will be disabled" and falls back to software
       # rendering.  `xdpyinfo` is the companion probe for the X server itself.
       mesa-demos xdpyinfo
+      # Codejock's DockingPane (`aisol/dll/linx64/libdockingpane.so`, the COM
+      # control Workbench puts its panes in) links `libgdiplus.so.0` for its
+      # GDI+ drawing.  `runwb2` puts Ansys' own mono lib directory on
+      # `LD_LIBRARY_PATH`, so `libgdiplus.so.0` itself is found -- but that
+      # copy is linked against cairo and zstd, and neither was reachable from
+      # the FHS root.  `dlopen` of `libdockingpane.so` therefore failed at the
+      # `libgdiplus.so.0` hop, which Workbench reports as
+      # "Error while loading the DockingPane" the first time a geometry
+      # editor is started.  `gtk3` is already here but does not pull cairo
+      # into the rootfs (its own copy stays in its private closure), so list
+      # the two libraries explicitly.  Verified in the built runtime root:
+      # `ldd libgdiplus.so.0` went from "libcairo.so.2, libzstd.so.1 =>
+      # not found" to resolving every object.
+      cairo zstd
       # `/usr/bin/csh` (merged from this) satisfies the `#!/bin/csh` scripts.
       cshCompat
       # `libudev.so.0` must be visible to the loader itself, not only through
