@@ -22,11 +22,11 @@
 
 stdenvNoCC.mkDerivation {
   pname = "lody-desktop";
-  version = "0.117.0";
+  version = "0.118.1";
 
   src = fetchurl {
-    url = "https://updates.lody.ai/production/Lody-0.117.0-amd64.deb";
-    hash = "sha256-apDBOvgJ+rE4Gw6ktSDIfVvksIISA0dBGb21/Q9vzXI=";
+    url = "https://updates.lody.ai/production/Lody-0.118.1-amd64.deb";
+    hash = "sha256-3EFSrA9H50UBuoSiJlb/WnTGR0Kx8yviUTJWWA3oLyo=";
   };
 
   dontUnpack = true;
@@ -87,7 +87,16 @@ export PATH="${xdg-utils}/bin''${PATH:+:$PATH}"
 # packages look for drivers under /run/opengl-driver.  Keep the Nix graphics
 # and authentication libraries together while retaining host/NixOS driver
 # directories as fallbacks.
-export LD_LIBRARY_PATH="${libglvnd}/lib:${libgbm}/lib:${libsecret}/lib:${mesa}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+#
+# libnotify belongs here too: Electron's Linux Notification implementation
+# (shell/browser/notifications/linux/libnotify_notification.cc) dlopen()s
+# "libnotify.so.4" and reports Notification.isSupported() === false when that
+# fails, which the app surfaces as "This device does not support desktop
+# notifications".  The binary is linked against Nix's glibc, so its default
+# loader search path covers the Nix store but not the host's /usr/lib; adding
+# libnotify to buildInputs alone is therefore not enough, it must be on the
+# dlopen() search path.
+export LD_LIBRARY_PATH="${libglvnd}/lib:${libgbm}/lib:${libsecret}/lib:${libnotify}/lib:${mesa}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export GBM_BACKENDS_PATH="${mesa}/lib/gbm:/run/opengl-driver/lib/gbm''${GBM_BACKENDS_PATH:+:$GBM_BACKENDS_PATH}"
 export LIBGL_DRIVERS_PATH="${mesa}/lib/dri:/run/opengl-driver/lib/dri:/usr/lib/dri''${LIBGL_DRIVERS_PATH:+:$LIBGL_DRIVERS_PATH}"
 export __EGL_VENDOR_LIBRARY_DIRS="${mesa}/share/glvnd/egl_vendor.d:/run/opengl-driver/share/glvnd/egl_vendor.d:/etc/glvnd/egl_vendor.d:/usr/share/glvnd/egl_vendor.d''${__EGL_VENDOR_LIBRARY_DIRS:+:$__EGL_VENDOR_LIBRARY_DIRS}"
