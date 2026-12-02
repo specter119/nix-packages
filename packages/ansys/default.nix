@@ -618,32 +618,6 @@ let
     unset LD_PRELOAD QT_QPA_PLATFORM QT_QPA_PLATFORM_PLUGIN_PATH QT_PLUGIN_PATH \
           QT_IM_MODULE QT_IM_MODULES GDK_BACKEND GTK_THEME
 
-    # --- MainWin must not create override-redirect top levels ------------
-    # MainWin (the Motif-based toolkit behind DesignModeler, Mechanical APDL
-    # and the dialogs Workbench hands them) decides at `MwX11Init` time whether
-    # a compositor may manage its top-level windows at all.  `MwIsWMRunning`
-    # only counts a WM as running when it advertises an ICCCM identity it
-    # recognises, and sway/XWayland advertises none: it sets only
-    # `_NET_SUPPORTING_WM_CHECK` and the window behind it carries no name.
-    # `MwGetIcccmWM` therefore returns 9 ("no WM"), the whole
-    # `bWMManaged`/`bReparentingWM`/`bZorderManagedByWM` block is skipped, and
-    # every top level is then created with `CWOverrideRedirect` set:
-    #
-    #   MwCreateXWindow: `test %r13d,%r13d; je ...` -> `or $0x2,%ah`
-    #
-    # The result is a window that is invisible to sway (no tiling, no
-    # workspace switch, no Waybar entry) and floats above every other window,
-    # which is exactly how DesignModeler ended up pinned over the whole
-    # desktop.  `MWWM` overrides that detection: any non-empty value makes
-    # MainWin treat the display as WM-managed regardless of what the WM
-    # advertises.  `ALLWM` is the value Ansys documents for "manage every
-    # top level", so a real compositor decorates, tiles and can move the
-    # window; verified on a headless sway, where the same MainWin top level
-    # went from `Override Redirect State: yes` to `no` and started obeying
-    # `swaymsg resize`.  Popup/override windows (menus, tooltips) keep their
-    # own override-redirect flag, so only real top levels change.
-    export MWWM="''${MWWM:-ALLWM}"
-
     # Ansys keeps its Qt plugins outside the layout Qt would guess (they live
     # under `tp/qt/<ver>/linx64/bin/archdatadir/plugins`), and every product
     # bundles its own Qt copy, so point each one at its own directory.  Without
