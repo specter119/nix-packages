@@ -155,6 +155,34 @@ Experimental migration from `amr` (not yet verified end-to-end):
   not), and fixed-output builds trust the host CA bundle in
   `/etc/ssl/certs/ca-certificates.crt` for networks that re-sign HTTPS.
 - `voxtype`: nixpkgs' Voxtype with ONNX support and a PipeWire ALSA plugin path.
+- `watt-toolkit`: Watt Toolkit (formerly Steam++) 3.3.0, from the upstream
+  NativeAOT Linux tarball. The AOT build is a self-contained executable plus an
+  `Accelerator` sub-process; the managed build, which ships its own .NET
+  runtime under `dotnet/`, is not used. State goes to the standard XDG
+  locations only (`$XDG_DATA_HOME/Steam++`, `$XDG_CACHE_HOME/Steam++`), so the
+  store directory stays read-only. The wrapper puts `certutil` (`nss.tools`)
+  and `xdg-open` (`xdg-utils`) on `PATH`, and points Mesa's GBM, DRI and EGL
+  vendor paths at the Nix drivers with `/run/opengl-driver` as a fallback, so
+  the GLX/EGL renderer comes from the store rather than the host. File dialogs
+  go through the host's `xdg-desktop-portal` over D-Bus and fall back to the
+  in-app chooser when the portal is absent, so no GTK is bundled.
+
+  Host-side permissions are left to the host, as upstream intends: network
+  acceleration rewrites `/etc/hosts` or the system proxy (the latter shells out
+  to the host's `gsettings`), certificates are installed by re-running
+  `Steam++.sh` through `pkexec` (which also needs `update-ca-trust`, `trust`
+  or `certutil` against `~/.pki/nssdb` on the host), and the 80/443 listener
+  needs `cap_net_bind_service` or `net.ipv4.ip_unprivileged_port_start=80`.
+
+  Verified: `nix build .#watt-toolkit`; three cold starts in an isolated
+  `HOME`/`XDG_*`, each creating the "Watt Toolkit" window with
+  `WM_CLASS = "Steam++", "Steam++"` and loading Nix's `libEGL_mesa`,
+  `libgallium` and `/dev/dri/renderD128`; `script/environment_check.sh -c`
+  returning 200 with the wrapper's `PATH`; and the `Accelerator` binary running
+  up to its own argument validation. Not verified: the acceleration itself
+  (`hosts`, system proxy, PAC), certificate installation, Steam login and
+  authenticator flows, the tray icon, in-app dialogs, and window creation in a
+  plain X11 session (the window was seen under XWayland).
 
 The flake currently supports `x86_64-linux`.
 
@@ -178,6 +206,7 @@ nix build .#llama-cpp
 nix build .#magpie
 nix build .#maka
 nix build .#voxtype
+nix build .#watt-toolkit
 ```
 
 ## Inputs and source integrity

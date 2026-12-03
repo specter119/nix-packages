@@ -76,6 +76,7 @@
       lody-desktop = pkgs.callPackage ./packages/lody-desktop.nix { };
       maka = pkgs.callPackage ./packages/maka.nix { };
       pokebonk = pkgs.callPackage ./packages/pokebonk.nix { };
+      watt-toolkit = pkgs.callPackage ./packages/watt-toolkit.nix { };
       comsol = pkgs.callPackage ./packages/comsol { };
       abaqus6145 = pkgs.callPackage ./packages/abaqus { version = "6.14-5"; };
       abaqus2022 = pkgs.callPackage ./packages/abaqus { version = "2022"; };
@@ -108,7 +109,7 @@
       # Expose package build outputs only; host and user installation are out of scope.
       packages.${system} = {
         inherit damask fastfetch llama-cpp magpie lody-desktop maka pokebonk comsol voxtype-pulse
-          abaqus6145 abaqus2022 abaqus2024 materials-studio msc-marc ansys2026r1;
+          watt-toolkit abaqus6145 abaqus2022 abaqus2024 materials-studio msc-marc ansys2026r1;
       };
     };
 }
