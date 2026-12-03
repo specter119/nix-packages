@@ -1,5 +1,6 @@
 {
   lib,
+  stdenv,
   stdenvNoCC,
   requireFile,
   buildFHSEnv,
@@ -11,7 +12,7 @@
   udev,
   tcsh,
   glib,
-  xprop,
+  libx11,
   products ? [ "fluent" "mechapdl" "icemcfd" "parasolid" ],
   includeHelp ? true,
 }:
@@ -495,6 +496,77 @@ let
     };
   };
 
+  # MainWin's `MwGetIcccmWM` (in libgdiuser32.so, built with DT_SYMBOLIC) reads
+  # `_NET_WM_NAME` on `_NET_SUPPORTING_WM_CHECK` via `XGetWindowProperty@plt`.
+  # Under Sway (`"wlroots wm"`), MainWin falls back to override-redirect
+  # self-management, which breaks tiling and stalls Workbench.  Presenting
+  # `"GNOME Shell"` selects MainWin's native non-reparenting managed-WM path
+  # without mutating the XWayland root properties for other clients.
+  mainwinWmShim = stdenv.mkDerivation {
+    pname = "ansys-mainwin-wm-shim";
+    version = "0";
+    dontUnpack = true;
+    buildInputs = [ libx11 ];
+    buildCommand = ''
+      cat > shim.c <<'EOF'
+      #define _GNU_SOURCE
+      #include <X11/Xlib.h>
+      #include <dlfcn.h>
+      #include <stdlib.h>
+      #include <string.h>
+
+      typedef int (*xgetprop_fn)(Display *, Window, Atom, long, long, Bool, Atom,
+                                 Atom *, int *, unsigned long *, unsigned long *,
+                                 unsigned char **);
+      typedef Atom (*xinternatom_fn)(Display *, const char *, Bool);
+      typedef int (*xfree_fn)(void *);
+
+      int XGetWindowProperty(Display *display, Window w, Atom property,
+                             long long_offset, long long_length, Bool del,
+                             Atom req_type, Atom *actual_type_return,
+                             int *actual_format_return, unsigned long *nitems_return,
+                             unsigned long *bytes_after_return,
+                             unsigned char **prop_return) {
+        static xgetprop_fn real_get = NULL;
+        static xinternatom_fn real_intern = NULL;
+        static xfree_fn real_free = NULL;
+        if (!real_get)
+          real_get = (xgetprop_fn)dlsym(RTLD_NEXT, "XGetWindowProperty");
+        if (!real_intern)
+          real_intern = (xinternatom_fn)dlsym(RTLD_NEXT, "XInternAtom");
+        if (!real_free)
+          real_free = (xfree_fn)dlsym(RTLD_NEXT, "XFree");
+        if (!real_get)
+          return BadImplementation;
+
+        int rc = real_get(display, w, property, long_offset, long_length, del,
+                          req_type, actual_type_return, actual_format_return,
+                          nitems_return, bytes_after_return, prop_return);
+        if (rc == Success && prop_return && *prop_return &&
+            actual_format_return && *actual_format_return == 8 &&
+            nitems_return && *nitems_return == 10 &&
+            memcmp(*prop_return, "wlroots wm", 10) == 0 &&
+            dlsym(RTLD_DEFAULT, "MwIsWMRunning") != NULL &&
+            real_intern && real_free) {
+          Atom net_wm_name = real_intern(display, "_NET_WM_NAME", True);
+          if (net_wm_name != None && property == net_wm_name) {
+            unsigned char *rep = malloc(12);
+            if (rep) {
+              memcpy(rep, "GNOME Shell", 12);
+              real_free(*prop_return);
+              *prop_return = rep;
+              *nitems_return = 11;
+            }
+          }
+        }
+        return rc;
+      }
+      EOF
+      mkdir -p $out/lib
+      $CC -shared -fPIC -O2 -Wall -I${libx11.dev}/include shim.c -ldl -o $out/lib/libansys-mainwin-wm.so
+    '';
+  };
+
   # One entry point that dispatches to whichever products this build contains.
   # Each target is checked at runtime, so a single wrapper serves every
   # selection; a missing product prints how to rebuild with it.
@@ -633,58 +705,6 @@ let
       export QT_QPA_PLATFORM=xcb
     fi
 
-    # --- HiDPI on a scaled Wayland output --------------------------------
-    # wlroots-lily's XWayland runs at the panel's *native* resolution: on a
-    # `scale 2` output `xdpyinfo` reports 3840x2160 while the compositor lays
-    # the same surface out as 1920x1080.  Nothing upscales the X11 clients, so
-    # every Ansys window drew at 1x and the compositor then downsampled it by
-    # two -- half-sized text, soft edges.
-    #
-    # The X server publishes the factor it was started with in the
-    # `_XWAYLAND_GLOBAL_OUTPUT_SCALE` root property (the same one sway's
-    # `30-xwayland.conf` sets), so read it instead of guessing from DPI.  A
-    # plain 1x Xorg session has no such property and is left untouched.
-    #
-    # `xprop` is called through its store path: the runtime shell is an FHS
-    # root whose `PATH` is the host's, so relying on a host `xprop` would make
-    # the scaling silently depend on what happens to be installed outside.
-    ansys_x_scale=""
-    if [ -n "''${DISPLAY:-}" ]; then
-      ansys_x_scale=$(
-        ${xprop}/bin/xprop -root _XWAYLAND_GLOBAL_OUTPUT_SCALE 2>/dev/null |
-          sed -n 's/.*=[[:space:]]*//p' | tr -cd '0-9.'
-      )
-    fi
-    case "$ansys_x_scale" in
-      "" | 0 | 0.0 | 1 | 1.0) ;;
-      *)
-        # Qt (Workbench's embedded toolkit, Fluent, CFD-Post, ...): raise the
-        # device pixel ratio *and* pin the logical DPI to 96.
-        #
-        # `QT_AUTO_SCREEN_SCALE_FACTOR=1` alone would work here, but only
-        # because the session happens to set `Xft.dpi: 192`; pairing a scale
-        # factor with that DPI is what scales the fonts twice.  Measured with
-        # the bundled Qt 5.15.19 against the live :0, at Xft.dpi 192:
-        #   QT_SCALE_FACTOR=2                -> font height 58 px (double)
-        #   QT_SCALE_FACTOR=2 QT_FONT_DPI=96 -> font height 30 px (correct),
-        #   dpr 2, logical geometry 1920x1080.
-        #
-        # Every value is a `:-` default so a per-invocation override (or a
-        # session that wants a different font DPI) still wins, matching the
-        # `GLIBC_TUNABLES`/`AWP_ROOT261` style used elsewhere in this file.
-        export QT_SCALE_FACTOR="''${QT_SCALE_FACTOR:-$ansys_x_scale}"
-        export QT_FONT_DPI="''${QT_FONT_DPI:-96}"
-        # MainWin (DesignModeler, Mechanical APDL, the dialogs Workbench hands
-        # it) has no window scaling of its own, but multiplies the font heights
-        # it looks up by `MWFONT_SCALE_FACTOR` and its dialog unit metrics by
-        # `MWDLG_FACTOR_X`/`MWDLG_FACTOR_Y`; all three are doubles defaulting
-        # to 1 (`MwFontInit`, `MwAdjustCharDimensions` in libgdiuser32.so).
-        export MWFONT_SCALE_FACTOR="''${MWFONT_SCALE_FACTOR:-$ansys_x_scale}"
-        export MWDLG_FACTOR_X="''${MWDLG_FACTOR_X:-$ansys_x_scale}"
-        export MWDLG_FACTOR_Y="''${MWDLG_FACTOR_Y:-$ansys_x_scale}"
-        ;;
-    esac
-
     # The runtime shell's /etc/profile already puts `libudev.so.0` on
     # LD_LIBRARY_PATH, so only two things are left: hand the script to the
     # interpreter its shebang names when that interpreter lives at a path the
@@ -695,6 +715,9 @@ let
     # mounted read-only.  Running `tcsh <script>` is equivalent and avoids
     # needing csh at all.
     exec ${runtimeEnv}/bin/ansys-runtime -c '
+      if [ -n "''${DISPLAY:-}" ] && [ -z "''${MWWM:-}" ]; then
+        export LD_PRELOAD="${mainwinWmShim}/lib/libansys-mainwin-wm.so''${LD_PRELOAD:+:$LD_PRELOAD}"
+      fi
       target="$1"; shift
       case "$(head -c 64 "$target" 2>/dev/null | head -1)" in
         *"/csh "*) exec ${tcsh}/bin/tcsh "$target" "$@" ;;
