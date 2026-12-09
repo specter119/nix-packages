@@ -130,6 +130,20 @@ Experimental migration from `amr` (not yet verified end-to-end):
   documents open in the host's default application through
   xdg-desktop-portal, which must be running on the host (non-web files such
   as PDFs may show an "Open With" chooser).
+- `crommacode`: CrommaCode 1.0.41, the gamified desktop for coding agents,
+  from the upstream Debian package. Both binaries stay in `opt/crommacode`:
+  `cromma-bees`, the GPUI application that `bin/crommacode` wraps, and a second
+  binary named `crommacode` beside it. wgpu renders through Vulkan with an
+  EGL/GL fallback, so the wrapper points `XDG_DATA_DIRS`, `LIBGL_DRIVERS_PATH`
+  and `__EGL_VENDOR_LIBRARY_DIRS` at Nix's mesa with `/run/opengl-driver` and
+  `/usr/share` as fallbacks, and puts `curl` (update manifest) and `xdg-open`
+  on `PATH`. The coding CLIs it launches (`claude`, `codex`, `git`, `gh`,
+  `node`, ...) still come from the user's own environment. The desktop entry
+  registers the `crommacode://` scheme.
+  Verified: `nix build .#crommacode`, `crommacode --version` reporting 1.0.41,
+  and a `CrommaCode` window with `WM_CLASS = "ai.cromma.bees"` under Xvfb,
+  rendering through Vulkan/llvmpipe. Not verified: a hardware GPU, the in-app
+  terminals, the session bridge with a real coding CLI, and the update check.
 - `damask`: DAMASK solvers and Python tools, built from the upstream 3.1.0 source.
 - `fastfetch`: nixpkgs' fastfetch without sqlite, so that a distro-packaged Nix's
   `nix-store` can still run under the wrapper's `LD_LIBRARY_PATH` and nix packages are
@@ -140,9 +154,6 @@ Experimental migration from `amr` (not yet verified end-to-end):
   change `cudaCapabilities` in `flake.nix`. The programs are wrapped to find the
   WSL NVIDIA driver in `/usr/lib/wsl/lib`, since non-NixOS hosts have no
   `/run/opengl-driver/lib`.
-- `magpie`: Magpie desktop app and CLI, from the upstream v0.1.1274 Linux release.
-  Its desktop entry launches through `nixGL`, which must be available on the
-  desktop session's `PATH`. It is updated infrequently.
 - `maka`: Apache Maka built from the `rust-preview` branch (pinned commit), for
   WSL. It installs `maka` and `maka-python-worker` (which must sit beside it) and
   is built without the `native-desktop` feature, as upstream does for WSL.
@@ -200,10 +211,10 @@ for non-NixOS hosts.
 ```sh
 nix build .#ansys2026r1
 nix build .#comsol
+nix build .#crommacode
 nix build .#damask
 nix build .#fastfetch
 nix build .#llama-cpp
-nix build .#magpie
 nix build .#maka
 nix build .#voxtype
 nix build .#watt-toolkit
