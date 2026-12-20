@@ -165,6 +165,25 @@ Experimental migration from `amr` (not yet verified end-to-end):
   the same registry as `registry.npmjs.org` (reachable where the latter is
   not), and fixed-output builds trust the host CA bundle in
   `/etc/ssl/certs/ca-certificates.crt` for networks that re-sign HTTPS.
+- `see`: See 0.4.5, a native code reader written in Go with MyGo, from the
+  upstream Debian package. The binary dlopens GTK4, WebKitGTK 6.0,
+  gtk4-layer-shell, GStreamer, libsecret, libsoup, X11 and Vulkan, so those Nix
+  libraries go into its RUNPATH instead of `LD_LIBRARY_PATH` (which would leak
+  into the shells and host tools the app spawns). `wrapGAppsHook4` supplies GIO
+  modules (including `glib-networking`), gdk-pixbuf loaders, GSettings schemas
+  and the GStreamer plugin path; the wrapper points Mesa, DRI, EGL and Vulkan at
+  Nix's Mesa with `/run/opengl-driver` and `/usr/share` as fallbacks, and puts
+  `ripgrep` and `xdg-open` on `PATH`. The upstream `opt/see` directory stays
+  intact so the app still finds its icons and `libghostty-vt.so`. The build uses
+  `patchelfUnstable` because nixpkgs' default patchelf 0.15.2 moves `.dynamic`
+  into the read-only segment of this Go binary when adding a RUNPATH, which
+  crashes the loader at startup.
+  Verified: `nix build .#see`, `see --help`, and `see -n -w` under Xvfb with an
+  isolated `HOME`/`XDG_*`, creating the "欢迎使用 See" welcome window and a
+  workspace window with `WM_CLASS = "see"`, and initializing Vulkan through
+  Nix's Mesa radv. Not verified: the embedded terminal (which loads
+  `libghostty-vt.so` on demand), WebKit previews, GitHub PR features, and a
+  real hardware GPU.
 - `voxtype`: nixpkgs' Voxtype with ONNX support and a PipeWire ALSA plugin path.
 - `watt-toolkit`: Watt Toolkit (formerly Steam++) 3.3.0, from the upstream
   NativeAOT Linux tarball. The AOT build is a self-contained executable plus an
@@ -216,6 +235,7 @@ nix build .#damask
 nix build .#fastfetch
 nix build .#llama-cpp
 nix build .#maka
+nix build .#see
 nix build .#voxtype
 nix build .#watt-toolkit
 ```
