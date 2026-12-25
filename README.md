@@ -184,6 +184,34 @@ Experimental migration from `amr` (not yet verified end-to-end):
   Nix's Mesa radv. Not verified: the embedded terminal (which loads
   `libghostty-vt.so` on demand), WebKit previews, GitHub PR features, and a
   real hardware GPU.
+- `sip`: Sip 0.5.5, a Rust + Native Shell (NSH 0.10) desktop reader for RSS,
+  podcasts, videos, social feeds and ebooks, from the upstream Linux x86_64
+  tarball. The binary stays in `opt/sip` beside its `nsh/` resources; the
+  wrapper adds `xdg-open`, WebKitGTK 6.0, GStreamer and GIO/GSettings data
+  through `wrapGAppsHook4`, and points Mesa's DRI, EGL and Vulkan paths at Nix
+  with `/run/opengl-driver` and host paths as fallbacks. The desktop entry,
+  hicolor icon and AppStream metainfo are installed under `share/`. Global
+  shortcuts go through `xdg-desktop-portal`; on Sway, where neither the wlr nor
+  gtk backend implements `GlobalShortcuts`, `xdg-desktop-portal-gpui` supplies
+  it.
+
+  Verified: `nix build .#sip`; a cold start from an unrelated working
+  directory in an isolated `HOME`/`XDG_*` under `xvfb-run` +
+  `dbus-run-session`, showing the 1380x860 "Sip · 细品" window with
+  `WM_CLASS = "ai.qiaomu.sip", "ai.qiaomu.sip"` and a populated feed and
+  bilingual reading pane; `mcp-server.json` appearing in `$SIP_DATA_DIR` and
+  both `/api/clip/handshake` and `/api/x-bookmarks/handshake` returning
+  `ok`; Nix's GTK 4, GStreamer, Vulkan, Mesa EGL and Wayland libraries loading
+  at runtime, with WebKitGTK and libsoup in the binary's `RUNPATH` and
+  GStreamer, base, good, bad and libav plugins in the wrapper's GStreamer
+  plugin path. On a real Sway session with the Nix profile in the portal's
+  `XDG_DATA_DIRS` and `xdg-desktop-portal-gpui` preferred for
+  `GlobalShortcuts`, portal startup and Sip's registration completed without
+  warnings; the permission dialog saved `Ctrl+Alt+O` for `ai.qiaomu.sip`, and a
+  restart re-registered it silently. Not verified: shortcut key activation,
+  in-app WebKit browsing, media playback, and the AppImage artifact (the
+  tarball is packaged). Several remote cover images failed to download in the
+  isolated test.
 - `voxtype`: nixpkgs' Voxtype with ONNX support and a PipeWire ALSA plugin path.
 - `watt-toolkit`: Watt Toolkit (formerly Steam++) 3.3.0, from the upstream
   NativeAOT Linux tarball. The AOT build is a self-contained executable plus an
@@ -236,6 +264,7 @@ nix build .#fastfetch
 nix build .#llama-cpp
 nix build .#maka
 nix build .#see
+nix build .#sip
 nix build .#voxtype
 nix build .#watt-toolkit
 ```
