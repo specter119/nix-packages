@@ -3,7 +3,9 @@
   stdenvNoCC,
   fetchurl,
   autoPatchelfHook,
+  asar,
   dpkg,
+  python3,
   bash,
   alsa-lib,
   at-spi2-core,
@@ -34,7 +36,9 @@ stdenvNoCC.mkDerivation {
 
   nativeBuildInputs = [
     autoPatchelfHook
+    asar
     dpkg
+    python3
   ];
 
   buildInputs = [
@@ -62,6 +66,24 @@ stdenvNoCC.mkDerivation {
     # The bundled musl prebuilds can never load on glibc, and autoPatchelf
     # fails on their libc.musl dependency.
     find "$out/opt/Lody" -name '*linuxmusl*.node' -delete
+
+    # Keep update checks, but never download or install updates into the
+    # immutable Nix store.  Repacking the asar also preserves its unpacked
+    # native modules and bundled CLI resources.
+    app_asar="$out/opt/Lody/resources/app.asar"
+    app_unpacked="$out/opt/Lody/resources/app.asar.unpacked"
+    app_stage="$(mktemp -d)"
+    app_out_dir="$(mktemp -d)"
+    asar extract "$app_asar" "$app_stage"
+    cp -a "$app_unpacked/." "$app_stage/"
+    python3 ${./lody-desktop-patch-asar.py} "$app_stage"
+    asar pack "$app_stage" "$app_out_dir/app.asar" \
+      --unpack-dir '{resources/cli,resources/app-icons,node_modules/better-sqlite3,node_modules/zigpty}' \
+      --unpack '{icon.png,icon-nightly.png,icon-nightly-tray.png}'
+    rm -rf "$app_unpacked"
+    mv "$app_out_dir/app.asar.unpacked" "$app_unpacked"
+    mv "$app_out_dir/app.asar" "$app_asar"
+    rm -rf "$app_stage" "$app_out_dir"
 
     # Electron uses xdg-open for shell.openExternal() on Linux.  A Nix
     # dependency does not add its binaries to PATH, so the wrapper below
@@ -101,9 +123,9 @@ export GBM_BACKENDS_PATH="${mesa}/lib/gbm:/run/opengl-driver/lib/gbm''${GBM_BACK
 export LIBGL_DRIVERS_PATH="${mesa}/lib/dri:/run/opengl-driver/lib/dri:/usr/lib/dri''${LIBGL_DRIVERS_PATH:+:$LIBGL_DRIVERS_PATH}"
 export __EGL_VENDOR_LIBRARY_DIRS="${mesa}/share/glvnd/egl_vendor.d:/run/opengl-driver/share/glvnd/egl_vendor.d:/etc/glvnd/egl_vendor.d:/usr/share/glvnd/egl_vendor.d''${__EGL_VENDOR_LIBRARY_DIRS:+:$__EGL_VENDOR_LIBRARY_DIRS}"
 
-# Keep the lody:// callback as argv[1] so Electron can handle a cold-start
-# deep link even when optional Chromium flags are configured.
-if (( $# > 0 )) && [[ "$1" == lody://* ]]; then
+# Keep lody:// and ai.lody.stable:// callbacks as argv[1] so Electron can
+# handle a cold-start deep link even when optional Chromium flags are configured.
+if (( $# > 0 )) && [[ "$1" == lody://* || "$1" == ai.lody.stable://* ]]; then
   exec "${placeholder "out"}/opt/Lody/lodyDesktop" "$@" "''${flags[@]}"
 else
   exec "${placeholder "out"}/opt/Lody/lodyDesktop" "''${flags[@]}" "$@"
