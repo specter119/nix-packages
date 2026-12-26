@@ -1,8 +1,8 @@
 # Personal Nix Packages
 
 This flake builds packages that are missing from nixpkgs or need non-default
-build options. It defines package outputs only; host configuration and package
-installation are managed elsewhere.
+build options. It also re-exports Arke's optional NixOS module. Host configuration
+and package installation are managed elsewhere.
 
 ## Packages
 
@@ -109,6 +109,12 @@ Experimental migration from `amr` (not yet verified end-to-end):
   (`ANSYSLMD_LICENSE_FILE`, `ANSYSLI_SERVERS`, `ANSYSLIC_DIR`); no licence
   file is shipped or written. See `packages/ansys/default.nix`.
 
+- `arke`: Arke file manager from [arke-packages](https://github.com/Koimsurai/arke-packages),
+  following this flake's `nixpkgs`. The lock pins 0.15.0-rc.1, the Linux preview
+  selected by upstream's v0.15.1 installer (no Linux build on that stable tag).
+  Run `nix run .#arke -- /path/to/folder`. The package adds Mesa Lavapipe as a
+  Vulkan fallback for non-NixOS desktops. Verified `--version`, the desktop entry
+  and a visible Wayland window with frame submissions under headless Sway.
 - `comsol`: COMSOL Multiphysics 6.4.0.293 for Linux, unpacked from the
   installation DVD image and run in an FHS environment. The image is not
   redistributable, so the build needs it in the Nix store:
@@ -255,6 +261,23 @@ Experimental migration from `amr` (not yet verified end-to-end):
 
 The flake currently supports `x86_64-linux`.
 
+## Arke on NixOS
+
+With this flake as `inputs.nix-packages`, import the upstream module in your
+NixOS configuration. It uses the upstream package without the Lavapipe wrapper.
+
+```nix
+{
+  imports = [ inputs.nix-packages.nixosModules.arke ];
+  programs.arke.enable = true;
+  # Optional: system-wide file indexing as root, disabled by default.
+  # programs.arke.searchService.enable = true;
+}
+```
+
+Update the pinned Arke input with `nix flake update arke-packages`. Desktop
+associations and compositor shortcuts are left to the user.
+
 ## Overlay
 
 `overlays.default` replaces nixpkgs' `voxtype` with a build that enables its
@@ -268,6 +291,7 @@ for non-NixOS hosts.
 
 ```sh
 nix build .#ansys2026r1
+nix build .#arke
 nix build .#comsol
 nix build .#crommacode
 nix build .#damask

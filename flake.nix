@@ -7,9 +7,13 @@
     # records a rev; the USTC mirror URL has none and its content changes in place,
     # which breaks the locked narHash. Binary caches are configured separately.
     nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.xz";
+    arke-packages = {
+      url = "github:Koimsurai/arke-packages";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { nixpkgs, ... }:
+  outputs = { arke-packages, nixpkgs, ... }:
     let
       system = "x86_64-linux";
       voxtypeOverlay = import ./overlays/voxtype.nix;
@@ -72,6 +76,14 @@
       damask = pkgs.callPackage ./packages/damask.nix {
         inherit damask-solvers python-damask;
       };
+      # Non-NixOS desktops can lack a Vulkan ICD usable with the store loader.
+      # Add a software fallback without replacing the user's hardware drivers.
+      arke = arke-packages.packages.${system}.arke.overrideAttrs (old: {
+        postInstall = (old.postInstall or "") + ''
+          wrapProgram "$out/bin/arke" \
+            --suffix VK_ADD_DRIVER_FILES : "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json"
+        '';
+      });
       eta-desktop = pkgs.callPackage ./packages/eta-desktop.nix { };
       lody-desktop = pkgs.callPackage ./packages/lody-desktop.nix { };
       crommacode = pkgs.callPackage ./packages/crommacode.nix { };
@@ -109,9 +121,11 @@
     in {
       overlays.default = voxtypeOverlay;
 
-      # Expose package build outputs only; host and user installation are out of scope.
+      # Re-export the upstream module without enabling any host services here.
+      nixosModules.arke = arke-packages.nixosModules.arke;
+
       packages.${system} = {
-        inherit damask eta-desktop fastfetch llama-cpp lody-desktop crommacode maka pokebonk see sip comsol
+        inherit arke damask eta-desktop fastfetch llama-cpp lody-desktop crommacode maka pokebonk see sip comsol
           voxtype-pulse watt-toolkit abaqus6145 abaqus2022 abaqus2024 materials-studio msc-marc
           ansys2026r1;
       };
