@@ -22,11 +22,11 @@
 
 stdenvNoCC.mkDerivation {
   pname = "lody-desktop";
-  version = "0.124.0";
+  version = "0.125.1";
 
   src = fetchurl {
-    url = "https://updates.lody.ai/production/Lody-0.124.0-amd64.deb";
-    hash = "sha256-8Kw6JCjhu3csGkbQAf3fGzJ/gLAHml6r+/G4NhHX1SI=";
+    url = "https://updates.lody.ai/production/Lody-0.125.1-amd64.deb";
+    hash = "sha256-QreTi72+qFy+wHtjSbcKHbftDPXHxIz0nY1tb/M0p5I=";
   };
 
   dontUnpack = true;
