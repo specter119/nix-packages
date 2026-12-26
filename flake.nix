@@ -72,6 +72,7 @@
       damask = pkgs.callPackage ./packages/damask.nix {
         inherit damask-solvers python-damask;
       };
+      eta-desktop = pkgs.callPackage ./packages/eta-desktop.nix { };
       lody-desktop = pkgs.callPackage ./packages/lody-desktop.nix { };
       crommacode = pkgs.callPackage ./packages/crommacode.nix { };
       maka = pkgs.callPackage ./packages/maka.nix { };
@@ -110,7 +111,7 @@
 
       # Expose package build outputs only; host and user installation are out of scope.
       packages.${system} = {
-        inherit damask fastfetch llama-cpp lody-desktop crommacode maka pokebonk see sip comsol
+        inherit damask eta-desktop fastfetch llama-cpp lody-desktop crommacode maka pokebonk see sip comsol
           voxtype-pulse watt-toolkit abaqus6145 abaqus2022 abaqus2024 materials-studio msc-marc
           ansys2026r1;
       };

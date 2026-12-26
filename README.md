@@ -145,6 +145,17 @@ Experimental migration from `amr` (not yet verified end-to-end):
   rendering through Vulkan/llvmpipe. Not verified: a hardware GPU, the in-app
   terminals, the session bridge with a real coding CLI, and the update check.
 - `damask`: DAMASK solvers and Python tools, built from the upstream 3.1.0 source.
+- `eta-desktop`: Eta Desktop 0.2.1-rc.1 from the upstream Linux x86_64 tarball.
+  Run with `nix run .#eta-desktop`. The package installs the `eta://` desktop
+  handler, icon and AppStream metadata. The NSH bootstrap prefers an existing
+  `eta-host`; a private Nix-patched 0.6.1-rc.1 host from the same upstream
+  commit is last on the host search path, avoiding a first-run download of a
+  binary that expects the standard Linux loader.
+
+  Verified: `nix build .#eta-desktop`, an `Eta` window (`dev.eta.client`) under
+  Xvfb with an isolated home, and a separate `eta-bootstrap` launch using the
+  bundled host (`eta-host running --connection` matched and HTTP returned 200).
+  Not verified: live agent sessions or opening `eta://` links from a browser.
 - `fastfetch`: nixpkgs' fastfetch without sqlite, so that a distro-packaged Nix's
   `nix-store` can still run under the wrapper's `LD_LIBRARY_PATH` and nix packages are
   counted. rpm and soar packages are not counted. Its version follows the locked
@@ -260,6 +271,7 @@ nix build .#ansys2026r1
 nix build .#comsol
 nix build .#crommacode
 nix build .#damask
+nix build .#eta-desktop
 nix build .#fastfetch
 nix build .#llama-cpp
 nix build .#maka
