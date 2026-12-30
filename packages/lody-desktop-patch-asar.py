@@ -80,8 +80,8 @@ replace_once(
 )
 replace_once(
     about,
-    'return s==="disabled"?e.jsx("span",{className:"x3nfvp2 x6s0dn4 x11o8khz x1emfb93 x1k55dmi",children:t("settings.about.updaterDisabled")}):null}',
-    'if(s==="available")return e.jsx("span",{className:"x3nfvp2 x6s0dn4 x11o8khz x1emfb93 x1k55dmi",children:t("settings.about.updateAvailable","Update available: {{version}}",{version:o??""})});return s==="disabled"?e.jsx("span",{className:"x3nfvp2 x6s0dn4 x11o8khz x1emfb93 x1k55dmi",children:t("settings.about.updaterDisabled")}):null}',
+    'return s==="disabled"?e.jsx("span",{className:"x3nfvp2 x6s0dn4 x11o8khz x1emfb93 xss6m8b x1k55dmi",children:t("settings.about.updaterDisabled")}):null}',
+    'if(s==="available")return e.jsx("span",{className:"x3nfvp2 x6s0dn4 x11o8khz x1emfb93 xss6m8b x1k55dmi",children:t("settings.about.updateAvailable","Update available: {{version}}",{version:o??""})});return s==="disabled"?e.jsx("span",{className:"x3nfvp2 x6s0dn4 x11o8khz x1emfb93 xss6m8b x1k55dmi",children:t("settings.about.updaterDisabled")}):null}',
 )
 replace_once(
     about,
@@ -90,8 +90,8 @@ replace_once(
 )
 replace_once(
     about,
-    "e.jsx(en,{phase:l,percent:t.percent,t:s})",
-    "e.jsx(en,{phase:l,percent:t.percent,availableVersion:t.availableVersion,t:s})",
+    "e.jsx(en,{phase:o,percent:t.percent,t:s})",
+    "e.jsx(en,{phase:o,percent:t.percent,availableVersion:t.availableVersion,t:s})",
 )
 
 patched_locales = 0
